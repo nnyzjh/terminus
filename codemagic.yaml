@@ -23,16 +23,16 @@ workflows:
       - name: Build Terminus + Demo (unsigned)
         script: |-
           set -e
-          xcodebuild -project Terminus.xcodeproj -target Terminus -configuration Release -sdk iphoneos -derivedDataPath build-main CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release -sdk iphoneos -derivedDataPath build-demo CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          # -target builds use the legacy build location; -derivedDataPath requires -scheme.
+          xcodebuild -project Terminus.xcodeproj -target Terminus -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Package unsigned IPAs
         script: |-
           set -e
           mkdir -p out
-          for pair in "build-main:Terminus" "build-demo:Demo"; do
-            dir="${pair%%:*}"; name="${pair##*:}"
-            app=$(find "$dir/Build/Products" -maxdepth 2 -name "$name.app" | head -1)
+          for name in Terminus Demo; do
+            app=$(find . -path './Payload' -prune -o -type d -name "$name.app" -print | head -1)
             echo "$name -> $app"
             test -d "$app"
             rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
