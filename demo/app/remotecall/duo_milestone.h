@@ -8,6 +8,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// True only for exact, statically verified arm64e.x1 layouts.
 FOUNDATION_EXPORT BOOL krw_duo_remotecall_milestone_is_supported(void);
 
+/// Layout-correct pointer helpers for the worker-side TRO script.
+FOUNDATION_EXPORT BOOL RCDuoWorkerIsKernelPointer(uint64_t value);
+FOUNDATION_EXPORT uint64_t RCDuoWorkerCanonicalizePointer(uint64_t raw);
+
 /// Checks that PACIA signs a pointer in this app process without kernel I/O.
 FOUNDATION_EXPORT BOOL krw_duo_pac_self_test(
     uint64_t * _Nullable signedValue, NSError **error);

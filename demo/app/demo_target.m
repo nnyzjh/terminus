@@ -35,5 +35,18 @@ RCDemoTarget RCDemoCurrentTarget(NSString **machineOut, NSString **buildOut)
         [build isEqualToString:@"24A446"]) {
         return RCDemoTargetX1Phone24A446;
     }
+    if ([machine isEqualToString:@"iPhone16,2"] &&
+        [build isEqualToString:@"24A446"]) {
+        return RCDemoTargetX1Phone24A446;
+    }
     return RCDemoTargetUnsupported;
 }
+
+/* Runtime-resolved RemoteCall offset overrides, installed by the Duo
+ * RemoteCall milestone when the exact-build table needs a probe. */
+uint64_t TerminusResolvedAllproc;
+uint64_t TerminusResolvedPidHashDescriptor;
+uint64_t TerminusResolvedPlatformTaskPolicy;
+uint32_t TerminusResolvedProcTaskOffset;
+uint32_t TerminusResolvedThreadTROOffset;
+uint32_t TerminusResolvedThreadROTaskOffset;

@@ -7,6 +7,13 @@
 #include <string.h>
 #include <sys/sysctl.h>
 
+extern uint64_t TerminusResolvedAllproc;
+extern uint64_t TerminusResolvedPidHashDescriptor;
+extern uint64_t TerminusResolvedPlatformTaskPolicy;
+extern uint32_t TerminusResolvedProcTaskOffset;
+extern uint32_t TerminusResolvedThreadTROOffset;
+extern uint32_t TerminusResolvedThreadROTaskOffset;
+
 /*
  * iPhone19,4 / 24A94425 only.
  *
@@ -208,6 +215,7 @@ typedef enum {
     KRWDuoRemoteCallTargetUnsupported = 0,
     KRWDuoRemoteCallTarget24A94425,
     KRWDuoRemoteCallTarget24A446,
+    KRWDuoRemoteCallTarget24A446H18Phone16,
 } KRWDuoRemoteCallTarget;
 
 static inline int KRWDuoSystemValueEquals(const char *name,
@@ -234,6 +242,9 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone19,2") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
             target = KRWDuoRemoteCallTarget24A446;
+        } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone16,2") &&
+                   KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
+            target = KRWDuoRemoteCallTarget24A446H18Phone16;
         } else {
             target = KRWDuoRemoteCallTargetUnsupported;
         }
@@ -257,6 +268,70 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.pid_hash_descriptor = UINT64_C(0xfffffe000b87f948);
             offsets.platform_task_policy = UINT64_C(0xfffffe0007ee4d88);
         });
+        return &offsets;
+    }
+    if (target == KRWDuoRemoteCallTarget24A446H18Phone16) {
+        static dispatch_once_t once;
+        static KRWDuoRemoteCallOffsets offsets;
+        dispatch_once(&once, ^{
+            offsets = kKRWDuoRemoteCallOffsets24A94425;
+            /* iPhone16,2 / 24A446.  The 24A446 AppleH16ANEInterface kext is
+             * the H18-layout kext shared with the iPhone18,1 port, so the H18
+             * thread geometry applies.  allproc follows the host_statistics64
+             * data window; pid_hash is the matching 24A446 data slot.
+             * platform_task_policy is still a placeholder for the kldsym
+             * resolve step and must be filled before the overlay path succeeds. */
+            offsets.allproc = UINT64_C(0xfffffff00b31da48);
+            offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b3a4208);
+            offsets.platform_task_policy = 0;
+            /* iPhone16,2 / 24A446 proc layout (xnu-8792/modern order):
+             * p_list at 0x0 (le_next) / 0x8 (le_prev), p_pptr at 0x10,
+             * p_proc_ro at 0x18, p_ppid at 0x20, p_pgrpid at 0x28,
+             * p_pid at 0x60.  The 0x28/0x20 values in builds <= 0.3.35 were
+             * p_pgrpid/p_ppid read as pid/task.  The task is not a direct
+             * field: proc_ro->pr_task at +0x8 (or proc + proc_struct_size).
+             * proc_task is derived at runtime and installed through
+             * TerminusResolvedProcTaskOffset. */
+            /* pid hash bucket links are &proc->p_hash = proc+0xa0 in the
+             * 24A446 kernelcache (insert and traversal both use +0xa0).
+             * 0x68 was a guess and never matched. */
+            offsets.proc_pid_hash_link = 0xa0;
+            offsets.proc_pid = 0x60;
+            offsets.proc_task = 0;
+            /* task.itk_space is 0x310 in the xnu-8792/modern layout (same as
+             * 24B156 and 24A94425).  The earlier 0x5e0 came from a probe of
+             * proc+0x20, which was not a task at all. */
+            offsets.task_itk_space = 0x310;
+            if (TerminusResolvedAllproc) offsets.allproc = TerminusResolvedAllproc;
+            if (TerminusResolvedPidHashDescriptor) offsets.pid_hash_descriptor = TerminusResolvedPidHashDescriptor;
+            if (TerminusResolvedPlatformTaskPolicy) offsets.platform_task_policy = TerminusResolvedPlatformTaskPolicy;
+            /* 24A446 thread layout follows the 24B156 (iPad16,1 / A17 Pro)
+             * table: task_threads 0x400 (prev at 0x408, observed pointing at
+             * task+0x50), t_tro 0x410.  0.3.44's 0x408 "tro" was really the
+             * queue prev pointer, and 0x418 was a different pointer. */
+            offsets.thread_control_port = 0x448;
+            offsets.thread_t_tro = 0x410;
+            offsets.thread_task_threads = 0x400;
+            offsets.thread_mutex_lck_mtx_data = 0x438;
+            offsets.thread_ctid = 0x4e8;
+            offsets.thread_ipc_active = 0x42b;
+            offsets.thread_ast = 0x42c;
+            offsets.thread_size = 0x5d0;
+            offsets.thread_zone_element_size = 0x7d0;
+            offsets.thread_mach_exc_os_reason = 0x3b0;
+            offsets.thread_mach_exc_type = 0x3b4;
+            offsets.thread_mach_exc_code = 0x3b8;
+            offsets.thread_mach_exc_subcode = 0x3c0;
+        });
+        if (TerminusResolvedProcTaskOffset) {
+            offsets.proc_task = TerminusResolvedProcTaskOffset;
+        }
+        if (TerminusResolvedThreadTROOffset) {
+            offsets.thread_t_tro = TerminusResolvedThreadTROOffset;
+        }
+        if (TerminusResolvedThreadROTaskOffset) {
+            offsets.thread_ro_task = TerminusResolvedThreadROTaskOffset;
+        }
         return &offsets;
     }
     return NULL;
