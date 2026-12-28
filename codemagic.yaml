@@ -1,0 +1,56 @@
+# Terminus + Demo — build unsigned IPAs on Codemagic (Mac mini M2).
+#
+# Mirrors .github/workflows/build-unsigned.yml on branch build/iphone16-2:
+#   1. Build the Terminus and Demo targets for iphoneos with signing disabled.
+#   2. Package each .app as Payload/<Name>.app inside an unsigned .ipa.
+# Signing is left to ESign / Seal on device.
+workflows:
+  terminus-unsigned-ipa:
+    name: Build Terminus + Demo unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Show toolchain
+        script: |-
+          set -e
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          sw_vers
+
+      - name: Build Terminus + Demo (unsigned)
+        script: |-
+          set -e
+          xcodebuild -project Terminus.xcodeproj -target Terminus -configuration Release -sdk iphoneos -derivedDataPath build-main CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release -sdk iphoneos -derivedDataPath build-demo CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package unsigned IPAs
+        script: |-
+          set -e
+          mkdir -p out
+          for pair in "build-main:Terminus" "build-demo:Demo"; do
+            dir="${pair%%:*}"; name="${pair##*:}"
+            app=$(find "$dir/Build/Products" -maxdepth 2 -name "$name.app" | head -1)
+            echo "$name -> $app"
+            test -d "$app"
+            rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
+            zip -qry "out/$name-unsigned-iphone16-2.ipa" Payload
+          done
+          ls -lh out
+          shasum -a 256 out/*.ipa
+
+      - name: Verify IPAs
+        script: |-
+          set -e
+          for name in Terminus Demo; do
+            ipa="out/$name-unsigned-iphone16-2.ipa"
+            test -f "$ipa"
+            unzip -tq "$ipa"
+            unzip -p "$ipa" "Payload/$name.app/Info.plist" > "/tmp/$name-Info.plist"
+            plutil -p "/tmp/$name-Info.plist" | grep -E 'CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|DTPlatformVersion' || true
+          done
+
+    artifacts:
+      - out/*.ipa
